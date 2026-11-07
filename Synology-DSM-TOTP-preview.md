@@ -40,6 +40,14 @@ As pointed out [inside the deploy script file](https://github.com/acmesh-officia
                                                interactive input the device name
      - export SYNO_DEVICE_ID=""      - (deprecated, auth with OTP code instead)
                                        required for omitting 2FA-OTP
+     - export SYNO_TOTP_SECRET="BASE32SECRET" - the account's 2FA-OTP secret
+                                       key (shown when enrolling 2FA in DSM as
+                                       "enter key manually"). If set, a fresh
+                                       OTP code is generated on every deploy,
+                                       so unattended renewals keep working
+                                       without relying on SYNO_DEVICE_ID.
+                                       Saved to the domain conf: protect it as
+                                       you would SYNO_PASSWORD.
      ```
 
 3. Execute the command `acme.sh --deploy --deploy-hook synology_dsm -d example.com` to deploy the certificate for `example.com` to your DSM.
@@ -53,16 +61,15 @@ As pointed out [inside the deploy script file](https://github.com/acmesh-officia
 
 For accessing the DSM successfully, the script will require you to provide your admin user credential (username & password), you can do it by exporting them, and for the future automatic execution, the script will save them in your disk (in plaintext).
 
-In recent DSM versions, Synology requires 2-factor authentication enabled for admin users, and requires the user to input TOTP (Time-based One Time Password) code for each API-based access, so the deprecated (still available for backward compatibility) setup requires `SYNO_TOTP_SECRET`, it will be provided to `oathtool` to get the code. However, this method has many flaws:
-  - requires the user to manually install `oathtool` in DSM, since it's not included in the DSM built-in toolkit.
-  - require the user to provide their TOTP **SECRET**, it will be provided to the third party CLI tool every time we execute the script, and will be saved (in plaintext) on user's disk.
+In recent DSM versions, Synology requires 2-factor authentication enabled for admin users, and requires a TOTP (Time-based One Time Password) code for API-based logins. The script supports two ways to handle this.
 
-The **new** setup method won't require generating TOTP each time - TOTP can be omitted by utilizing so-called parameter "device ID".
-In the early version of the deployment script, the users need to get it like a pro - its a cookie value leisurely stored in their browser, usually via devtools, then execute `export SYNO_DEVICE_ID="<device_id>"`.
+**Device ID (default).** The script asks for the TOTP code of the admin user (defined by `SYNO_USERNAME`) only once, plus a device name for verification (`CertRenewal` by default). It then obtains the "device ID" and stores it (in plaintext) in your local configuration file, so subsequent deployments can skip the TOTP code. If you don't want to input the info interactively, execute `export SYNO_OTP_CODE="XXXXXX"` and `export SYNO_DEVICE_NAME="CertRenewal"` beforehand.
 
-After a few updates, we simplified the process, so we can now act as the same as we are on web UI while deploying - script will require you to input the TOTP code for the admin user (defined by `SYNO_USERNAME`) only once, and will require you to input the device name for verifaction (`CertRenewal` by default), then obtain to store the "device ID" info (still in plaintext) to your local configuration file, which can be used upon subsequent deployments.
+In early versions of the deployment script, users had to get the device ID manually: it's the `did` cookie value stored in the browser, usually read via devtools, then set with `export SYNO_DEVICE_ID="<device_id>"`. This still works but is deprecated.
 
-If you don't want to interactive input the info, you can just excute `export SYNO_OTP_CODE="XXXXXX"` and `export SYNO_DEVICE_NAME="CertRenewal"` for the above steps.
+**TOTP secret.** If you execute `export SYNO_TOTP_SECRET="<base32 secret>"` (the key DSM shows when you choose to enter the key manually while enrolling 2FA), the script generates a fresh TOTP code itself on every deploy. It uses only `openssl`, which acme.sh already requires, so `oathtool` or any other extra tool is no longer needed. In this mode no device ID is requested or stored, any saved `SYNO_DEVICE_ID` is ignored, and `SYNO_DEVICE_NAME` defaults to `CertRenewal`, so the deploy runs without any prompts.
+
+Keep in mind that the TOTP secret *is* the second factor: it is saved (base64-encoded, not encrypted) in your domain configuration file next to the password, so anyone who can read that file can log in as that admin user. Protect it as you would `SYNO_PASSWORD`, and consider using a dedicated admin account. To stop using it, execute `export CLEAR_SYNO_TOTP_SECRET=1` before the next deploy.
 
 ### Additional optional parameters
 
